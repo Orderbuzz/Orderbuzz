@@ -44,6 +44,15 @@ function normalizeShopDomain(shop) {
   return null;
 }
 
+function safeUrl(input) {
+  try {
+    const u = new URL(input);
+    return `${u.protocol}//${u.host}${u.pathname}`;
+  } catch {
+    return null;
+  }
+}
+
 function safeEqual(a, b) {
   const aBuf = Buffer.from(a, "utf8");
   const bBuf = Buffer.from(b, "utf8");
@@ -240,6 +249,32 @@ app.get("/auth", async (req, res) => {
     console.error("Auth start failed:", err.message);
     return res.status(500).send("Failed to start OAuth.");
   }
+});
+
+app.get("/debug/oauth-config", (_req, res) => {
+  return res.status(200).json({
+    appUrl: safeUrl(APP_URL),
+    authRedirectUri: safeUrl(AUTH_REDIRECT_URI),
+    apiKeyPrefix: API_KEY ? API_KEY.slice(0, 8) : null,
+    scopes: SCOPES,
+  });
+});
+
+app.get("/debug/oauth-url", (req, res) => {
+  const shop = normalizeShopDomain(req.query.shop);
+  if (!shop) return res.status(400).json({ error: "invalid shop" });
+
+  const authUrl = new URL(`https://${shop}/admin/oauth/authorize`);
+  authUrl.searchParams.set("client_id", API_KEY);
+  authUrl.searchParams.set("scope", SCOPES);
+  authUrl.searchParams.set("redirect_uri", AUTH_REDIRECT_URI);
+  authUrl.searchParams.set("state", "debug-state");
+
+  return res.status(200).json({
+    shop,
+    authorizeUrl: authUrl.toString(),
+    redirectUri: AUTH_REDIRECT_URI,
+  });
 });
 
 app.get("/auth/callback", async (req, res) => {
