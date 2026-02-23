@@ -34,11 +34,12 @@ const pool = new Pool({
 /* Shopify Helpers               */
 /* ----------------------------- */
 
-function isValidShopDomain(shop) {
-  return (
-    typeof shop === "string" &&
-    /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/.test(shop)
-  );
+function normalizeShopDomain(shop) {
+  if (typeof shop !== "string") return null;
+  const value = shop.trim().toLowerCase();
+  if (/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(value)) return value;
+  if (/^[a-z0-9][a-z0-9-]*$/.test(value)) return `${value}.myshopify.com`;
+  return null;
 }
 
 function safeEqual(a, b) {
@@ -218,8 +219,8 @@ async function releaseHold(shop, token, fulfillmentOrderId) {
 /* ----------------------------- */
 
 app.get("/auth", async (req, res) => {
-  const shop = req.query.shop;
-  if (!isValidShopDomain(shop)) {
+  const shop = normalizeShopDomain(req.query.shop);
+  if (!shop) {
     return res.status(400).send("Invalid shop parameter.");
   }
 
@@ -240,9 +241,10 @@ app.get("/auth", async (req, res) => {
 });
 
 app.get("/auth/callback", async (req, res) => {
-  const { shop, code, state } = req.query;
+  const { code, state } = req.query;
+  const shop = normalizeShopDomain(req.query.shop);
 
-  if (!isValidShopDomain(shop)) {
+  if (!shop) {
     return res.status(400).send("Invalid shop parameter.");
   }
 
@@ -294,8 +296,8 @@ app.get("/auth/callback", async (req, res) => {
 
 app.post("/webhooks/orders-create", async (req, res) => {
   try {
-    const shop = req.get("X-Shopify-Shop-Domain");
-    if (!isValidShopDomain(shop)) {
+    const shop = normalizeShopDomain(req.get("X-Shopify-Shop-Domain"));
+    if (!shop) {
       return res.status(400).send("Invalid shop domain.");
     }
 
