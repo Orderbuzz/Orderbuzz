@@ -74,7 +74,46 @@ function verifyOAuthHmac(query) {
     .createHmac("sha256", API_SECRET)
     .update(message)
     .digest("hex");
-  return safeEqual(digest, incomingHmac);
+  return safeEqual(digest.toLowerCase(), incomingHmac.toLowerCase());
+}
+
+function verifyOAuthHmacFromRawUrl(originalUrl) {
+  if (!originalUrl || !originalUrl.includes("?")) return false;
+
+  const rawQuery = originalUrl.split("?")[1] || "";
+  const parts = rawQuery.split("&").filter(Boolean);
+
+  let incomingHmac = null;
+  const pairs = [];
+
+  for (const part of parts) {
+    const eqIndex = part.indexOf("=");
+    const rawKey = eqIndex === -1 ? part : part.slice(0, eqIndex);
+    const rawValue = eqIndex === -1 ? "" : part.slice(eqIndex + 1);
+    const key = decodeURIComponent(rawKey);
+
+    if (key === "hmac") {
+      incomingHmac = decodeURIComponent(rawValue);
+      continue;
+    }
+    if (key === "signature") continue;
+
+    pairs.push({ key, rawValue });
+  }
+
+  if (!incomingHmac) return false;
+
+  const message = pairs
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((p) => `${p.key}=${p.rawValue}`)
+    .join("&");
+
+  const digest = crypto
+    .createHmac("sha256", API_SECRET)
+    .update(message)
+    .digest("hex");
+
+  return safeEqual(digest.toLowerCase(), incomingHmac.toLowerCase());
 }
 
 async function shopifyGraphQL(shop, token, query, variables = {}) {
@@ -294,7 +333,7 @@ app.get("/auth/callback", async (req, res) => {
     return res.status(400).send("Missing required OAuth callback parameters.");
   }
 
-  if (!verifyOAuthHmac(req.query)) {
+  if (!verifyOAuthHmacFromRawUrl(req.originalUrl) && !verifyOAuthHmac(req.query)) {
     return res.status(401).send("Invalid HMAC.");
   }
 
