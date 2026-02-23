@@ -18,8 +18,10 @@ const SCOPES =
 const API_VERSION = process.env.SHOPIFY_API_VERSION || "2025-01";
 const DATABASE_URL = process.env.DATABASE_URL;
 const DATABASE_SSL = process.env.DATABASE_SSL || "false";
+const AUTH_REDIRECT_URI =
+  process.env.SHOPIFY_AUTH_REDIRECT_URI || `${APP_URL}/auth/callback`;
 
-if (!APP_URL || !API_KEY || !API_SECRET || !DATABASE_URL) {
+if (!APP_URL || !API_KEY || !API_SECRET || !DATABASE_URL || !AUTH_REDIRECT_URI) {
   throw new Error(
     "Missing required env vars. Set SHOPIFY_APP_URL, SHOPIFY_APP_API_KEY, SHOPIFY_APP_API_SECRET, DATABASE_URL."
   );
@@ -226,13 +228,13 @@ app.get("/auth", async (req, res) => {
 
   try {
     const state = await createOAuthState(shop);
-    const redirectUri = `${APP_URL}/auth/callback`;
     const authUrl = new URL(`https://${shop}/admin/oauth/authorize`);
     authUrl.searchParams.set("client_id", API_KEY);
     authUrl.searchParams.set("scope", SCOPES);
-    authUrl.searchParams.set("redirect_uri", redirectUri);
+    authUrl.searchParams.set("redirect_uri", AUTH_REDIRECT_URI);
     authUrl.searchParams.set("state", state);
 
+    console.log("OAuth authorize URL:", authUrl.toString());
     return res.redirect(authUrl.toString());
   } catch (err) {
     console.error("Auth start failed:", err.message);
