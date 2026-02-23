@@ -116,6 +116,37 @@ function verifyOAuthHmacFromRawUrl(originalUrl) {
   return safeEqual(digest.toLowerCase(), incomingHmac.toLowerCase());
 }
 
+function verifyOAuthHmacDecoded(originalUrl) {
+  if (!originalUrl || !originalUrl.includes("?")) return false;
+
+  const rawQuery = originalUrl.split("?")[1] || "";
+  const params = new URLSearchParams(rawQuery);
+  const incomingHmac = params.get("hmac");
+  if (!incomingHmac) return false;
+
+  const pairs = [];
+  for (const [key, value] of params.entries()) {
+    if (key === "hmac" || key === "signature") continue;
+    pairs.push({ key, value });
+  }
+
+  const message = pairs
+    .sort((a, b) => {
+      const keyCmp = a.key.localeCompare(b.key);
+      if (keyCmp !== 0) return keyCmp;
+      return a.value.localeCompare(b.value);
+    })
+    .map((p) => `${p.key}=${p.value}`)
+    .join("&");
+
+  const digest = crypto
+    .createHmac("sha256", API_SECRET)
+    .update(message)
+    .digest("hex");
+
+  return safeEqual(digest.toLowerCase(), incomingHmac.toLowerCase());
+}
+
 async function shopifyGraphQL(shop, token, query, variables = {}) {
   const res = await fetch(`https://${shop}/admin/api/${API_VERSION}/graphql.json`, {
     method: "POST",
@@ -333,7 +364,12 @@ app.get("/auth/callback", async (req, res) => {
     return res.status(400).send("Missing required OAuth callback parameters.");
   }
 
-  if (!verifyOAuthHmacFromRawUrl(req.originalUrl) && !verifyOAuthHmac(req.query)) {
+  if (
+    !verifyOAuthHmacFromRawUrl(req.originalUrl) &&
+    !verifyOAuthHmacDecoded(req.originalUrl) &&
+    !verifyOAuthHmac(req.query)
+  ) {
+    console.error("Invalid OAuth HMAC for callback URL:", req.originalUrl);
     return res.status(401).send("Invalid HMAC.");
   }
 
